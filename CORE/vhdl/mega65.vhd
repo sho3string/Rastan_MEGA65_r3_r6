@@ -253,6 +253,7 @@ signal main_hr_readdata       : std_logic_vector(15 downto 0);
 signal main_hr_readdatavalid  : std_logic;
 signal main_hr_waitrequest    : std_logic;
 signal main_hr_error          : std_logic;
+signal main_hr_rst            : std_logic;                -- hr_rst_i synchronized to main_clk
 
 ---------------------------------------------------------------------------------------------
 -- qnice_clk
@@ -405,6 +406,7 @@ begin
          dn_obj_wr_i          => qnice_dn_obj_wr,
 
          -- HyperRAM
+         hr_reset_i           => main_hr_rst,
          hr_write_o           => main_hr_write,
          hr_read_o            => main_hr_read,
          hr_address_o         => main_hr_address,
@@ -437,6 +439,20 @@ begin
    -- HyperRAM: clock domain crossing from the core clock to the HyperRAM clock
    ---------------------------------------------------------------------------------------------
 
+   -- The framework resets the HyperRAM controller and arbiter with every core reset (reset button).
+   -- Reset the core side of the Avalon path as well, so that no read command of the old session
+   -- is left in the avm_fifo and served after the reset into a fill that expects other data.
+   i_hr_rst_sync : xpm_cdc_async_rst
+      generic map (
+         RST_ACTIVE_HIGH => 1,
+         DEST_SYNC_FF    => 4
+      )
+      port map (
+         src_arst  => hr_rst_i,
+         dest_clk  => main_clk,
+         dest_arst => main_hr_rst
+      ); -- i_hr_rst_sync
+
    i_avm_fifo : entity work.avm_fifo
       generic map (
          G_WR_DEPTH     => 16,
@@ -449,7 +465,7 @@ begin
       )
       port map (
          s_clk_i               => main_clk,
-         s_rst_i               => main_rst,
+         s_rst_i               => main_rst or main_hr_rst,
          s_avm_waitrequest_o   => main_hr_waitrequest,
          s_avm_write_i         => main_hr_write,
          s_avm_read_i          => main_hr_read,

@@ -82,6 +82,7 @@ entity main is
       dn_obj_wr_i             : in  std_logic;
 
       -- HyperRAM: Avalon master in the core clock domain (mega65.vhd adds the clock domain crossing)
+      hr_reset_i              : in  std_logic;                      -- HyperRAM reset, synchronized to clk_main_i
       hr_write_o              : out std_logic;
       hr_read_o               : out std_logic;
       hr_address_o            : out std_logic_vector(31 downto 0);
@@ -343,6 +344,7 @@ begin
       port map (
          clk_i                 => clk_main_i,
          rst_i                 => reset,
+         hr_rst_i              => hr_reset_i,
          cs_i                  => hr_cs,
          addr_0_i              => '0' & main_addr & '0',            -- word address -> byte address
          addr_1_i              => x"0" & snd_addr,

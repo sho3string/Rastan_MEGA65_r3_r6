@@ -19,10 +19,15 @@
 -- The Avalon master runs in the core clock domain. Put an avm_fifo between it
 -- and the framework's hr_core_* port (HyperRAM clock domain).
 --
--- Resets: rst_i only invalidates the caches. A burst that is in flight always
--- completes (or times out and is drained) so that the Avalon handshake never
--- gets out of step with the HyperRAM side, which the framework resets
--- independently.
+-- Resets: the framework resets the HyperRAM controller and its arbiter together
+-- with every core reset from the reset button (clk_m2m.vhd), but not with the
+-- QNICE reset that also reaches rst_i. So:
+--   rst_i    only invalidates the caches; a burst in flight completes normally.
+--   hr_rst_i (the HyperRAM reset, synchronized to clk_i) aborts the fill in
+--            progress. mega65.vhd resets the avm_fifo with it too, so no
+--            command of the old session is served after the reset.
+-- After a HyperRAM reset the controller needs 150 us to initialize the chip;
+-- the fill simply waits for it.
 --
 -- done by sho3string / Claude in 2026, licensed under GPL v3
 ----------------------------------------------------------------------------------
@@ -43,7 +48,9 @@ entity hr_rom_cache is
    );
    port (
       clk_i                 : in  std_logic;
-      rst_i                 : in  std_logic;
+      rst_i                 : in  std_logic;                      -- core reset: invalidates the caches
+      hr_rst_i              : in  std_logic;                      -- HyperRAM side is in reset (synchronized
+                                                                  -- to clk_i): abort the fill in progress
 
       -- Clients (byte addresses)
       cs_i                  : in  std_logic_vector(G_NUM-1 downto 0);
@@ -107,7 +114,7 @@ architecture synthesis of hr_rom_cache is
    signal last      : natural range 0 to G_NUM-1 := 0;
    signal fill_line : unsigned(19 downto C_LINE_LD2) := (others => '0');
    signal fill_cnt  : unsigned(C_LINE_LD2-1 downto 0) := (others => '0');
-   signal timeout   : unsigned(11 downto 0) := (others => '0');
+   signal timeout   : unsigned(16 downto 0) := (others => '0');
    signal misses    : unsigned(15 downto 0) := (others => '0');
    signal error     : std_logic := '0';
 
@@ -206,7 +213,7 @@ begin
                   end if;
                end loop;
 
-               if sel /= -1 and rst_i = '0' then
+               if sel /= -1 and rst_i = '0' and hr_rst_i = '0' then
                   cur       <= sel;
                   last      <= sel;
                   fill_line <= addr(sel)(19 downto C_LINE_LD2);
@@ -237,16 +244,18 @@ begin
                      valid(lidx)   <= not rst_i;
                      state         <= IDLE_ST;
                   end if;
-               elsif timeout = 1023 then
-                  -- Words of the burst never arrived: the HyperRAM side was reset in the
-                  -- middle of the burst, or the read FIFO of the avm_fifo overflowed
+               elsif timeout = 2**16 - 1 then
+                  -- Words of the burst never arrived within 1.2 ms. This must not happen: a
+                  -- HyperRAM reset is handled with hr_rst_i, and the HyperRAM controller's
+                  -- initialization after a reset takes 150 us. Lost words point to an
+                  -- overflow of the avm_fifo read FIFO.
                   timeout <= (others => '0');
                   error   <= '1';
                   state   <= DRAIN_ST;
                end if;
 
             when DRAIN_ST =>
-               -- Throw away late data words until the bus has been quiet for 256 cycles
+               -- Throw away late data words until the bus has been quiet for 64 cycles
                timeout <= timeout + 1;
                if m_avm_readdatavalid_i = '1' then
                   timeout <= (others => '0');
@@ -258,6 +267,14 @@ begin
 
          if rst_i = '1' then
             valid <= (others => '0');
+         end if;
+         -- The HyperRAM controller, its arbiter and the avm_fifo (mega65.vhd) are reset together
+         -- with the core reset: a burst in flight is lost and queued commands are flushed.
+         if hr_rst_i = '1' then
+            valid   <= (others => '0');
+            read    <= '0';
+            timeout <= (others => '0');
+            state   <= IDLE_ST;
          end if;
          if clr_i = '1' then
             error <= '0';
