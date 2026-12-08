@@ -3,7 +3,8 @@
 --
 -- Clock Generator using the Xilinx specific MMCME2_ADV:
 --
---   @TODO YOURCORE expects 54 MHz
+--   Rastan (JTFRAME jtframe_pll6671): 53.391304 MHz
+--   100 MHz / 5 * 38.375 = 767.5 MHz VCO, / 14.375 = 53.391304 MHz (JTFRAME: 53.391632 MHz)
 --
 -- MiSTer2MEGA65 done by sy2002 and MJoergen in 2022 and licensed under GPL v3
 -------------------------------------------------------------------------------------------------------------
@@ -21,7 +22,7 @@ entity clk is
    port (
       sys_clk_i       : in  std_logic;   -- expects 100 MHz
 
-      main_clk_o      : out std_logic;   -- main's @TODO 54 MHz main clock
+      main_clk_o      : out std_logic;   -- main's 53.391304 MHz main clock
       main_rst_o      : out std_logic    -- main's reset, synchronized
    );
 end entity clk;
@@ -41,7 +42,7 @@ signal main_locked        : std_logic;
 begin
 
    -------------------------------------------------------------------------------------
-   -- Generate QNICE and HyperRAM clock
+   -- Generate the core clock
    -------------------------------------------------------------------------------------
 
    i_clk_main : MMCME2_ADV
@@ -52,11 +53,11 @@ begin
          STARTUP_WAIT         => FALSE,
          CLKIN1_PERIOD        => 10.0,       -- INPUT @ 100 MHz
          REF_JITTER1          => 0.010,
-         DIVCLK_DIVIDE        => 1,
-         CLKFBOUT_MULT_F      => 6.750,      -- 675 MHz
+         DIVCLK_DIVIDE        => 5,
+         CLKFBOUT_MULT_F      => 38.375,     -- 767.5 MHz
          CLKFBOUT_PHASE       => 0.000,
          CLKFBOUT_USE_FINE_PS => FALSE,
-         CLKOUT0_DIVIDE_F     => 12.500,     -- 54 MHz
+         CLKOUT0_DIVIDE_F     => 14.375,     -- 53.391304 MHz
          CLKOUT0_PHASE        => 0.000,
          CLKOUT0_DUTY_CYCLE   => 0.500,
          CLKOUT0_USE_FINE_PS  => FALSE

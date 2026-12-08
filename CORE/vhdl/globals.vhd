@@ -40,8 +40,9 @@ constant QNICE_FIRMWARE           : string  := QNICE_FIRMWARE_M2M;
 -- then add all the clocks speeds here by adding more constants.
 ----------------------------------------------------------------------------------------------------------
 
--- @TODO: Your core's clock speed
-constant CORE_CLK_SPEED       : natural := 54_000_000;   -- @TODO YOURCORE expects 54 MHz
+-- Rastan: JTFRAME runs the game at 53.391632 MHz (jtframe_pll6671, 2 x 26.686 MHz crystal).
+-- The MMCM in clk.vhd makes 100 MHz * 38.375 / 5 / 14.375 = 53.391304 MHz (-6 ppm).
+constant CORE_CLK_SPEED       : natural := 53_391_304;
 
 -- System clock speed (crystal that is driving the FPGA) and QNICE clock speed
 -- !!! Do not touch !!!
@@ -56,8 +57,35 @@ constant QNICE_CLK_SPEED      : natural := 50_000_000;   -- a change here has de
 --    VGA_*   size of the core's target output post scandoubler
 --    If in doubt, use twice the values found in this link:
 --    https://mister-devel.github.io/MkDocs_MiSTer/advanced/nativeres/#arcade-core-default-native-resolutions
-constant VGA_DX               : natural := 720;
-constant VGA_DY               : natural := 576;
+-- Rastan: 320 x 240 native, scandoubled to 640 x 480
+constant VGA_DX               : natural := 640;
+constant VGA_DY               : natural := 480;
+
+-- Optional analog VGA Standard-mode sync reshaping.
+-- Keep this OFF unless the core's scandoubled timing needs different sync
+-- pulse widths or polarities for reliable PC-VGA monitor classification.
+-- Example using the canonical 640x480@60 pulse profile when video_clk equals
+-- CORE_CLK_SPEED:
+-- constant VGA_STD_SYNC : vga_sync_reshaper_cfg_t :=
+--    make_vga_sync_reshaper_cfg(C_VGA_SYNC_DMT_640X480_60, CORE_CLK_SPEED);
+constant VGA_STD_SYNC         : vga_sync_reshaper_cfg_t := C_VGA_SYNC_RESHAPER_OFF;
+
+-- Optional digital HDMI output fitting. UNCROPPED is selected while the
+-- core's qnice_zoom_crop_o signal is low; CROPPED is selected while it is
+-- high. The aspect presets describe the intended physical picture shape, so
+-- M2M also handles HDMI modes with non-square encoded pixels correctly.
+-- qnice_hdmi_view_size_o optionally selects one of four rational size
+-- fractions for the cropped fit; its binary value indexes slots 0 through 3.
+-- Every slot defaults to full size. Example:
+-- constant HDMI_VIEW : hdmi_view_cfg_t :=
+--    make_hdmi_view_cfg(
+--       C_HDMI_FIT_LEGACY,
+--       C_HDMI_FIT_10_9,
+--       (0 => C_HDMI_SCALE_FULL,
+--        1 => make_hdmi_scale(4, 5),
+--        2 => make_hdmi_scale(9, 14),
+--        3 => C_HDMI_SCALE_FULL));
+constant HDMI_VIEW            : hdmi_view_cfg_t := C_HDMI_VIEW_LEGACY;
 
 --    FONT_*  size of one OSM character
 constant FONT_FILE            : string  := "../font/Anikki-16x16-m2m.rom";
@@ -77,14 +105,19 @@ constant VRAM_ADDR_WIDTH      : natural := f_log2(CHAR_MEM_SIZE);
 constant C_HMAP_M2M           : std_logic_vector(15 downto 0) := x"0000";     -- Reserved for the M2M framework
 constant C_HMAP_DEMO          : std_logic_vector(15 downto 0) := x"0200";     -- Start address reserved for core
 
+-- Rastan ROMs in HyperRAM. The Shell stores one file byte per 16-bit HyperRAM word, so a file with
+-- N bytes occupies N/4096 windows of 4k words. See hr_rom_cache.vhd.
+constant C_HMAP_RASTAN_MAIN   : std_logic_vector(15 downto 0) := x"0200";     -- rastan_main.rom, 0x60000 bytes = 0x60 windows
+constant C_HMAP_RASTAN_SND    : std_logic_vector(15 downto 0) := x"0260";     -- rastan_snd.rom,  0x10000 bytes = 0x10 windows
+constant C_HMAP_RASTAN_PCM    : std_logic_vector(15 downto 0) := x"0270";     -- rastan_pcm.rom,  0x10000 bytes = 0x10 windows
+
 ----------------------------------------------------------------------------------------------------------
 -- Virtual Drive Management System
 ----------------------------------------------------------------------------------------------------------
 
--- example virtual drive handler, which is connected to nothing and only here to demo
--- the file- and directory browsing capabilities of the firmware
-constant C_DEV_DEMO_VD        : std_logic_vector(15 downto 0) := x"0101";
-constant C_DEV_DEMO_NOBUFFER  : std_logic_vector(15 downto 0) := x"AAAA";
+-- Rastan core devices (QNICE device IDs must be >= 0x0100)
+constant C_DEV_RASTAN_SCR     : std_logic_vector(15 downto 0) := x"0100";     -- PC080SN tile ROM (BRAM)
+constant C_DEV_RASTAN_OBJ     : std_logic_vector(15 downto 0) := x"0101";     -- PC090OJ sprite ROM (BRAM)
 
 -- Virtual drive management system (handled by vdrives.vhd and the firmware)
 -- If you are not using virtual drives, make sure that:
@@ -94,12 +127,9 @@ constant C_DEV_DEMO_NOBUFFER  : std_logic_vector(15 downto 0) := x"AAAA";
 -- Otherwise make sure that you wire C_VD_DEVICE in the qnice_ramrom_devices process and that you
 -- have as many appropriately sized RAM buffers for disk images as you have drives
 type vd_buf_array is array(natural range <>) of std_logic_vector;
-constant C_VDNUM              : natural := 3;                                          -- amount of virtual drives; maximum is 15
-constant C_VD_DEVICE          : std_logic_vector(15 downto 0) := C_DEV_DEMO_VD;        -- device number of vdrives.vhd device
-constant C_VD_BUFFER          : vd_buf_array := (  C_DEV_DEMO_NOBUFFER,
-                                                   C_DEV_DEMO_NOBUFFER,
-                                                   C_DEV_DEMO_NOBUFFER,
-                                                   x"EEEE");                           -- Always finish the array using x"EEEE"
+constant C_VDNUM              : natural := 0;                                          -- Rastan: no virtual drives
+constant C_VD_DEVICE          : std_logic_vector(15 downto 0) := x"EEEE";
+constant C_VD_BUFFER          : vd_buf_array := (x"EEEE", x"EEEE");
 
 ----------------------------------------------------------------------------------------------------------
 -- System for handling simulated cartridges and ROM loaders
@@ -151,11 +181,30 @@ constant C_CRTROMS_MAN           : crtrom_buf_array := ( x"EEEE", x"EEEE",
 --               b) Don't forget to zero-terminate each of your substrings of C_CRTROMS_AUTO_NAMES by adding "& ENDSTR;"
 --               c) Don't forget to finish the C_CRTROMS_AUTO array with x"EEEE"
 
+-- Rastan ROM files: build them from the MAME zip with build_rastan_roms.py and copy the
+-- folder arcade/rastan to the root of the SD card
+constant ROM_MAIN       : string := "/arcade/rastan/rastan_main.rom" & ENDSTR;     -- 68000 program     -> HyperRAM
+constant ROM_SND        : string := "/arcade/rastan/rastan_snd.rom"  & ENDSTR;     -- Z80 program       -> HyperRAM
+constant ROM_PCM        : string := "/arcade/rastan/rastan_pcm.rom"  & ENDSTR;     -- ADPCM samples     -> HyperRAM
+constant ROM_SCR        : string := "/arcade/rastan/rastan_scr.rom"  & ENDSTR;     -- PC080SN tiles     -> BRAM
+constant ROM_OBJ        : string := "/arcade/rastan/rastan_obj.rom"  & ENDSTR;     -- PC090OJ sprites   -> BRAM
+
+constant ROM_MAIN_START : std_logic_vector(15 downto 0) := x"0000";
+constant ROM_SND_START  : std_logic_vector(15 downto 0) := std_logic_vector(unsigned(ROM_MAIN_START) + ROM_MAIN'length);
+constant ROM_PCM_START  : std_logic_vector(15 downto 0) := std_logic_vector(unsigned(ROM_SND_START)  + ROM_SND'length);
+constant ROM_SCR_START  : std_logic_vector(15 downto 0) := std_logic_vector(unsigned(ROM_PCM_START)  + ROM_PCM'length);
+constant ROM_OBJ_START  : std_logic_vector(15 downto 0) := std_logic_vector(unsigned(ROM_SCR_START)  + ROM_SCR'length);
+
 -- M2M framework constants
-constant C_CRTROMS_AUTO_NUM      : natural := 0;                                       -- Amount of automatically loadable ROMs and carts, maximum is 16
-constant C_CRTROMS_AUTO_NAMES    : string  := "" & ENDSTR;
-constant C_CRTROMS_AUTO          : crtrom_buf_array := ( x"EEEE", x"EEEE", x"EEEE", x"EEEE",
-                                                         x"EEEE");                     -- Always finish the array using x"EEEE"
+constant C_CRTROMS_AUTO_NUM      : natural := 5;                                       -- Amount of automatically loadable ROMs and carts, maximum is 16
+constant C_CRTROMS_AUTO_NAMES    : string  := ROM_MAIN & ROM_SND & ROM_PCM & ROM_SCR & ROM_OBJ & ENDSTR;
+constant C_CRTROMS_AUTO          : crtrom_buf_array := (
+      C_CRTROMTYPE_HYPERRAM, C_HMAP_RASTAN_MAIN, C_CRTROMTYPE_MANDATORY, ROM_MAIN_START,
+      C_CRTROMTYPE_HYPERRAM, C_HMAP_RASTAN_SND,  C_CRTROMTYPE_MANDATORY, ROM_SND_START,
+      C_CRTROMTYPE_HYPERRAM, C_HMAP_RASTAN_PCM,  C_CRTROMTYPE_MANDATORY, ROM_PCM_START,
+      C_CRTROMTYPE_DEVICE,   C_DEV_RASTAN_SCR,   C_CRTROMTYPE_MANDATORY, ROM_SCR_START,
+      C_CRTROMTYPE_DEVICE,   C_DEV_RASTAN_OBJ,   C_CRTROMTYPE_MANDATORY, ROM_OBJ_START,
+      x"EEEE");                                                                        -- Always finish the array using x"EEEE"
 
 ----------------------------------------------------------------------------------------------------------
 -- Audio filters
@@ -176,5 +225,50 @@ constant audio_cy2      : std_logic_vector(23 downto 0) := std_logic_vector(to_s
 constant audio_att      : std_logic_vector( 4 downto 0) := "00000";
 constant audio_mix      : std_logic_vector( 1 downto 0) := "00"; -- 0 - no mix, 1 - 25%, 2 - 50%, 3 - 100% (mono)
 
-end package globals;
+----------------------------------------------------------------------------------------------------------
+-- Options menu (see tools/gen_menu.py)
+----------------------------------------------------------------------------------------------------------
 
+-- BEGIN GENERATED MENU
+-- Options menu bit indices: generated by tools/gen_menu.py, do not edit by hand
+constant C_MENU_HDMI_16_9_50        : natural := 5;
+constant C_MENU_HDMI_16_9_60        : natural := 6;
+constant C_MENU_HDMI_4_3_50         : natural := 7;
+constant C_MENU_HDMI_5_4_50         : natural := 8;
+constant C_MENU_HDMI_640_60         : natural := 9;
+constant C_MENU_HDMI_720_5994       : natural := 10;
+constant C_MENU_HDMI_800_60         : natural := 11;
+constant C_MENU_VGA_STD             : natural := 17;
+constant C_MENU_VGA_15KHZHSVS       : natural := 18;
+constant C_MENU_VGA_15KHZCS         : natural := 19;
+constant C_MENU_DIFF_EASY           : natural := 26;
+constant C_MENU_DIFF_MEDIUM         : natural := 27;
+constant C_MENU_DIFF_HARD           : natural := 28;
+constant C_MENU_DIFF_HARDEST        : natural := 29;
+constant C_MENU_LIVES_3             : natural := 35;
+constant C_MENU_LIVES_4             : natural := 36;
+constant C_MENU_LIVES_5             : natural := 37;
+constant C_MENU_LIVES_6             : natural := 38;
+constant C_MENU_BONUS_100K          : natural := 44;
+constant C_MENU_BONUS_150K          : natural := 45;
+constant C_MENU_BONUS_200K          : natural := 46;
+constant C_MENU_BONUS_250K          : natural := 47;
+constant C_MENU_COINA_1C1C          : natural := 53;
+constant C_MENU_COINA_2C1C          : natural := 54;
+constant C_MENU_COINA_2C3C          : natural := 55;
+constant C_MENU_COINA_1C2C          : natural := 56;
+constant C_MENU_COINB_1C1C          : natural := 62;
+constant C_MENU_COINB_2C1C          : natural := 63;
+constant C_MENU_COINB_2C3C          : natural := 64;
+constant C_MENU_COINB_1C2C          : natural := 65;
+constant C_MENU_CONTINUE            : natural := 68;
+constant C_MENU_FLIP                : natural := 69;
+constant C_MENU_COCKTAIL            : natural := 70;
+constant C_MENU_SERVICE             : natural := 71;
+constant C_MENU_CRT_EMULATION       : natural := 73;
+constant C_MENU_HDMI_ZOOM           : natural := 74;
+constant C_MENU_IMPROVE_AUDIO       : natural := 75;
+constant C_MENU_FLIP_JOYS           : natural := 76;
+-- END GENERATED MENU
+
+end package globals;
