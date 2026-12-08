@@ -672,6 +672,9 @@ _CRMA_1         MOVE    LOG_STR_ARLINE8, R8
                 SYSCALL(strcpy, 1)
                 MOVE    R9, R10                 ; R10: name for f32_fopen
                 MOVE    R9, R6                  ; R6: remember name for fatal
+                MOVE    R1, R8                  ; loading screen: ROM index,
+                MOVE    R0, R9                  ; amount of ROMs, R10: name
+                RSUB    CRTROM_AL_ROM, 1
                 MOVE    CONFIG_DEVH, R8
                 MOVE    CRTROM_AUT_FILE, R9     ; file handle
                 XOR     R11, R11                ; use / as path separator
@@ -750,10 +753,12 @@ _CRMA_4         MOVE    M2M$RAMROM_DEV, R8
                 RBRA    _CRMA_5, !Z             ; no
                 MOVE    M2M$RAMROM_DATA, R5     ; yes: reset target address..
                 ADD     1, R3                   ; .. and increase targ. 4k win
+                RSUB    CRTROM_AL_PROG, 1       ; loading screen: progress
 
 _CRMA_5         RBRA    _CRMA_3, 1              ; next byte           
 
-_CRMA_EOF       MOVE    LOG_STR_ROMPRS9, R8     ; EOF: log OK
+_CRMA_EOF       RSUB    CRTROM_AL_PROG, 1       ; loading screen: full bar
+                MOVE    LOG_STR_ROMPRS9, R8     ; EOF: log OK
                 SYSCALL(puts, 1)
                 MOVE    CRTROM_AUT_LDF, R8      ; remember successful loading
                 ADD     R1, R8                  ; R1: ROM counter
@@ -767,3 +772,272 @@ _CRMA_NEXT      MOVE    R7, SP                  ; restore stack pointer
 
 _CRMA_RET       SYSCALL(leave, 1)
                 RET
+
+; ----------------------------------------------------------------------------
+; Loading screen for the ROM auto-loader
+;
+; Local addition (not upstream M2M): while CRTROM_AUTOLOAD runs, show the
+; core name, "please wait", which ROM is loading and a progress bar.
+; The core is still in reset at this point, but the video timing is running,
+; so the main OSM is visible. CRTROM_AL_OFF restores the state the shell
+; expects afterwards (empty full-screen frame, OSM hidden).
+;
+; All routines use enter/leave, so R8..R12 are preserved for the caller.
+; They change the RAMROM device selection, which is safe at the places they
+; are called from: the auto-loader selects its device again before every
+; byte that it writes.
+; ----------------------------------------------------------------------------
+
+CRTROM_AL_ON    SYSCALL(enter, 1)
+                MOVE    CRTROM_AUT_NUM, R0      ; no auto-load ROMs: nothing
+                CMP     0, @R0                  ; to show
+                RBRA    _CRAL_ON_RET, Z
+
+                RSUB    FRAME_FULLSCR, 1        ; empty frame
+                RSUB    SCR$OSM_M_ON, 1         ; show main OSM
+
+                RSUB    _CRAL_GEOM, 1           ; R9: first row
+                MOVE    R9, R4
+
+                ; core name from config.vhd, centered, title colour
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    M2M$CONFIG, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0
+                MOVE    M2M$CFG_CORENAME, @R0
+                MOVE    M2M$RAMROM_DATA, R8
+                MOVE    R4, R9
+                RSUB    _CRAL_CENTER, 1
+                MOVE    M2M$SA_COL_TTLE, R8
+                MOVE    R4, R9
+                RSUB    _CRAL_ATTR, 1
+
+                MOVE    _CRAL_STR_WAIT, R8      ; "Loading ROMs, please wait"
+                MOVE    R4, R9
+                ADD     2, R9
+                RSUB    _CRAL_CENTER, 1
+
+_CRAL_ON_RET    SYSCALL(leave, 1)
+                RET
+
+; Hide the loading screen and leave an empty frame behind, like before
+CRTROM_AL_OFF   SYSCALL(enter, 1)
+                RSUB    SCR$OSM_OFF, 1
+                RSUB    FRAME_FULLSCR, 1
+                SYSCALL(leave, 1)
+                RET
+
+; Show "ROM <R8+1> of <R9>: <basename of R10>" and an empty progress bar
+CRTROM_AL_ROM   SYSCALL(enter, 1)
+                MOVE    R8, R5                  ; R5: ROM index (0-based)
+                MOVE    R9, R6                  ; R6: amount of ROMs
+                MOVE    R10, R7                 ; R7: file name
+
+                RSUB    _CRAL_GEOM, 1           ; R8: inner x, R9: first row
+                MOVE    R9, R4
+                ADD     5, R4                   ; R4: row of the ROM line
+                MOVE    R8, R3                  ; R3: inner x
+                ADD     1, R3
+
+                MOVE    R4, R9                  ; clear the line
+                RSUB    _CRAL_CLRROW, 1
+                MOVE    R4, R9                  ; empty progress bar
+                ADD     2, R9
+                RSUB    _CRAL_CLRROW, 1
+                XOR     R8, R8
+                RSUB    _CRAL_BAR, 1
+
+                MOVE    R3, R8                  ; cursor to start of line
+                MOVE    R4, R9
+                RSUB    SCR$GOTOXY, 1
+                MOVE    _CRAL_STR_ROM, R8       ; "ROM "
+                RSUB    SCR$PRINTSTR, 1
+                MOVE    R5, R8
+                ADD     1, R8
+                RSUB    _CRAL_NUM, 1
+                MOVE    _CRAL_STR_OF, R8        ; " of "
+                RSUB    SCR$PRINTSTR, 1
+                MOVE    R6, R8
+                RSUB    _CRAL_NUM, 1
+                MOVE    _CRAL_STR_COLON, R8     ; ": "
+                RSUB    SCR$PRINTSTR, 1
+
+                MOVE    R7, R0                  ; find the basename
+                MOVE    R7, R1                  ; R1: char after last '/'
+_CRAL_ROM_1     MOVE    @R0++, R2
+                CMP     0, R2
+                RBRA    _CRAL_ROM_2, Z
+                CMP     '/', R2
+                RBRA    _CRAL_ROM_1, !Z
+                MOVE    R0, R1
+                RBRA    _CRAL_ROM_1, 1
+_CRAL_ROM_2     MOVE    R1, R8
+                RSUB    SCR$PRINTSTR, 1
+
+                SYSCALL(leave, 1)
+                RET
+
+; Update the progress bar from the auto-load file handle (bytes read / size)
+CRTROM_AL_PROG  SYSCALL(enter, 1)
+                RSUB    _CRAL_GEOM, 1           ; R10: bar width
+                MOVE    R10, R4
+
+                MOVE    CRTROM_AUT_FILE, R0     ; bytes read so far
+                ADD     FAT32$FDH_ACCESS_LO, R0
+                MOVE    @R0++, R8
+                MOVE    @R0, R9
+                XOR     R11, R11                ; R10/R11: bar width
+                SYSCALL(mulu32, 1)              ; R9/R8: read x width
+                MOVE    CRTROM_AUT_FILE, R0     ; divided by the file size
+                ADD     FAT32$FDH_SIZE_LO, R0
+                MOVE    @R0++, R10
+                MOVE    @R0, R11
+                SYSCALL(divu32, 1)              ; R8: filled cells (0 if size=0)
+                CMP     0, R9                   ; clamp to the bar width
+                RBRA    _CRAL_PROG_1, !Z
+                CMP     R4, R8                  ; unsigned: N=1 if R8 < R4
+                RBRA    _CRAL_PROG_2, N
+                RBRA    _CRAL_PROG_2, Z
+_CRAL_PROG_1    MOVE    R4, R8
+_CRAL_PROG_2    RSUB    _CRAL_BAR, 1
+
+                SYSCALL(leave, 1)
+                RET
+
+; ---- helpers ---------------------------------------------------------------
+
+; Output: R8: inner left x, R9: first text row, R10: progress bar width
+_CRAL_GEOM      INCRB
+                MOVE    SCR$OSM_M_X, R0
+                MOVE    @R0, R8
+                ADD     1, R8
+                MOVE    SCR$OSM_M_DY, R0
+                MOVE    @R0, R9
+                SHR     1, R9
+                AND     0x7FFF, R9
+                SUB     4, R9
+                MOVE    SCR$OSM_M_Y, R0
+                ADD     @R0, R9
+                MOVE    SCR$OSM_M_DX, R0
+                MOVE    @R0, R10
+                SUB     6, R10                  ; frame + 2 spaces each side
+                DECRB
+                RET
+
+; Print R8 centered in row R9 (R8 may point into the selected device)
+_CRAL_CENTER    SYSCALL(enter, 1)
+                MOVE    R8, R3                  ; R3: string
+                MOVE    R9, R4                  ; R4: row
+                SYSCALL(strlen, 1)              ; R9: length
+                MOVE    R9, R5
+                RSUB    _CRAL_GEOM, 1
+                MOVE    R8, R6                  ; R6: inner x
+                MOVE    SCR$OSM_M_DX, R0
+                MOVE    @R0, R7
+                SUB     2, R7                   ; R7: inner width
+                SUB     R5, R7                  ; R7: free space
+                RBRA    _CRAL_CTR_1, !N
+                XOR     R7, R7                  ; too long: start left
+_CRAL_CTR_1     SHR     1, R7
+                AND     0x7FFF, R7
+                ADD     R6, R7
+                MOVE    R3, R8                  ; string
+                MOVE    R7, R9                  ; x
+                MOVE    R4, R10                 ; y
+                RSUB    SCR$PRINTSTRXY, 1
+                SYSCALL(leave, 1)
+                RET
+
+; R0 := VRAM address of the inner start of row R9; selects window 0 and
+; leaves R1 = M2M$RAMROM_DEV and R2 = inner width.
+; (INCRB-less on purpose: runs in the register bank of the caller)
+_CRAL_ROWADDR   MOVE    R9, R8
+                MOVE    SCR$SYS_DX, R0
+                MOVE    @R0, R9
+                SYSCALL(mulu, 1)                ; R10 = row x SYS_DX
+                MOVE    SCR$OSM_M_X, R0
+                MOVE    @R0, R0
+                ADD     1, R0
+                ADD     R10, R0
+                ADD     M2M$RAMROM_DATA, R0
+                MOVE    M2M$RAMROM_4KWIN, R1
+                MOVE    0, @R1
+                MOVE    M2M$RAMROM_DEV, R1
+                MOVE    SCR$OSM_M_DX, R2
+                MOVE    @R2, R2
+                SUB     2, R2
+                RET
+
+; Set the attribute of the inner part of row R9 to R8
+_CRAL_ATTR      SYSCALL(enter, 1)
+                MOVE    R8, R3
+                RSUB    _CRAL_ROWADDR, 1
+                MOVE    M2M$VRAM_ATTR, @R1
+_CRAL_ATTR_1    MOVE    R3, @R0++
+                SUB     1, R2
+                RBRA    _CRAL_ATTR_1, !Z
+                SYSCALL(leave, 1)
+                RET
+
+; Clear the inner part of row R9 (spaces, standard colour)
+_CRAL_CLRROW    SYSCALL(enter, 1)
+                RSUB    _CRAL_ROWADDR, 1
+                MOVE    R0, R3
+                MOVE    R2, R4
+                MOVE    M2M$VRAM_DATA, @R1
+_CRAL_CLR_1     MOVE    0, @R0++
+                SUB     1, R2
+                RBRA    _CRAL_CLR_1, !Z
+                MOVE    M2M$VRAM_ATTR, @R1
+_CRAL_CLR_2     MOVE    M2M$SA_COL_STD, @R3++
+                SUB     1, R4
+                RBRA    _CRAL_CLR_2, !Z
+                SYSCALL(leave, 1)
+                RET
+
+; Draw the progress bar (row = first row + 7) with R8 filled cells
+_CRAL_BAR       SYSCALL(enter, 1)
+                MOVE    R8, R3                  ; R3: filled cells
+                RSUB    _CRAL_GEOM, 1
+                MOVE    R10, R4                 ; R4: bar width
+                ADD     7, R9
+                RSUB    _CRAL_ROWADDR, 1
+                ADD     2, R0                   ; 2 spaces from the frame
+                MOVE    M2M$VRAM_DATA, @R1
+_CRAL_BAR_1     MOVE    _CRAL_CHR_FULL, R5
+                CMP     0, R3
+                RBRA    _CRAL_BAR_2, Z
+                SUB     1, R3
+                RBRA    _CRAL_BAR_3, 1
+_CRAL_BAR_2     MOVE    _CRAL_CHR_EMPTY, R5
+_CRAL_BAR_3     MOVE    R5, @R0++
+                SUB     1, R4
+                RBRA    _CRAL_BAR_1, !Z
+                SYSCALL(leave, 1)
+                RET
+
+; Print the number R8 (0..99) at the cursor
+_CRAL_NUM       SYSCALL(enter, 1)
+                SUB     3, SP
+                MOVE    SP, R0
+                MOVE    10, R9
+                SYSCALL(divu, 1)                ; R10 = R8/10, R11 = R8%10
+                CMP     0, R10
+                RBRA    _CRAL_NUM_1, Z
+                ADD     '0', R10
+                MOVE    R10, @R0++
+_CRAL_NUM_1     ADD     '0', R11
+                MOVE    R11, @R0++
+                MOVE    0, @R0
+                MOVE    SP, R8
+                RSUB    SCR$PRINTSTR, 1
+                ADD     3, SP
+                SYSCALL(leave, 1)
+                RET
+
+_CRAL_CHR_FULL  .EQU    0x00DB                  ; full block
+_CRAL_CHR_EMPTY .EQU    0x00B0                  ; light shade
+
+_CRAL_STR_WAIT  .ASCII_W "Loading ROMs, please wait..."
+_CRAL_STR_ROM   .ASCII_W "ROM "
+_CRAL_STR_OF    .ASCII_W " of "
+_CRAL_STR_COLON .ASCII_W ": "

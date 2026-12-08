@@ -111,7 +111,9 @@ START_SHELL     MOVE    LOG_M2M, R8             ; M2M start message
                 RSUB    CRTROM_INIT, 1          ; CRT/ROM loader system
                 RSUB    KEYB$INIT, 1            ; keyboard library
                 RSUB    HELP_MENU_INIT, 1       ; menu library
+                RSUB    CRTROM_AL_ON, 1         ; show loading screen
                 RSUB    CRTROM_AUTOLOAD, 1      ; auto-load ROMs
+                RSUB    CRTROM_AL_OFF, 1        ; hide loading screen
 
                 ; ------------------------------------------------------------
                 ; Reset management

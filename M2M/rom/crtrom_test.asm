@@ -107,6 +107,13 @@ FATAL           MOVE    R8, R0
 
 LOG_STR         RET
 WAIT_FOR_SD     RET
+; screen routines used by the ROM loading screen (not called by CRTROM_INIT)
+FRAME_FULLSCR   RET
+SCR$GOTOXY      RET
+SCR$OSM_M_ON    RET
+SCR$OSM_OFF     RET
+SCR$PRINTSTR    RET
+SCR$PRINTSTRXY  RET
 OPTM_IR_GROUPS  .EQU    0
 
 ; ----------------------------------------------------------------------------
