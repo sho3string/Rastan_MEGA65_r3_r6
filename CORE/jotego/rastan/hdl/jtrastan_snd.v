@@ -181,6 +181,17 @@ always @* begin
     end
 end
 
+// MEGA65: the PC060HA sound-side unit samples the Z80's bus at a clock enable. It used fm_cen,
+// the Z80's nominal clock. When the Z80 waits for a ROM byte from HyperRAM, jtframe_sysz80
+// stops its clock and afterwards catches up with extra clock enables, so the Z80's accesses to
+// the PC060HA can then be shorter than one fm_cen period. The PC060HA missed some of them, lost
+// track of its pointer and handed the Z80 stale bytes as sound commands (seen in simulation as
+// 0x90, 0x99, 0x04 and 0xDD queued before the real command). 0xDD is "fade the music in from
+// silence", which is the volume drop heard in game. Sampling with the Z80's own clock enable
+// keeps the PC060HA in step with every access. (MiSTer's SDRAM answers fast enough that the
+// catch-up rarely happens there.)
+wire z80_cen;
+
 always @(posedge clk) begin
     din <=  rom_cs ? rom_data :
             ram_cs ? ram_dout :
@@ -193,7 +204,7 @@ jtrastan_pc060 u_pc060(
     .rst        ( rst       ),
     .clk        ( clk       ),
     .main_cen   ( main_cen  ),
-    .snd_cen    ( fm_cen    ),
+    .snd_cen    ( z80_cen   ),   // MEGA65: the Z80's real clock enable, see above
     .main_dout  ( main_dout ),
     .main_din   ( main_din  ),
     .main_addr  ( main_addr ),
@@ -213,7 +224,7 @@ jtframe_sysz80 u_cpu(
     .rst_n      ( snd_rstn  ),
     .clk        ( clk       ),
     .cen        ( fm_cen    ),
-    .cpu_cen    (           ),
+    .cpu_cen    ( z80_cen   ),
     .int_n      ( int_n     ),
     .nmi_n      ( nmi_n     ),
     .busrq_n    ( 1'b1      ),
@@ -308,6 +319,7 @@ jtopwolf_mix u_opwolf_mix(
     .snd_r       ( opwolf_r      ),
     .peak        ( opwolf_peak   )
 );
+
 `else
 assign main_din=0, rom_addr=0;
 initial begin
