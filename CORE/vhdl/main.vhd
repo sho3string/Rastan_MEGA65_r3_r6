@@ -126,8 +126,9 @@ signal dsw_b             : std_logic_vector(7 downto 0);
 signal fire2_1_n         : std_logic;
 signal fire2_2_n         : std_logic;
 -- POTX button 2: only trusted once the line has been seen high (something drives it)
-signal pot_armed         : std_logic_vector(1 to 2) := "00";
-type pot_cnt_t is array (1 to 2) of unsigned(24 downto 0);
+-- index: 1 = port 1 POTX, 2 = port 2 POTX, 3 = port 1 POTY, 4 = port 2 POTY
+signal pot_armed         : std_logic_vector(1 to 4) := "0000";
+type pot_cnt_t is array (1 to 4) of unsigned(24 downto 0);
 signal pot_low_cnt       : pot_cnt_t := (others => (others => '0'));
 
 -- Video
@@ -197,19 +198,23 @@ begin
    ---------------------------------------------------------------------------------------------
 
    -- Second fire button: MEGA65 joysticks have one button, so like in the other ports the
-   -- paddle lines (POTX) can act as button 2 (e.g. Sega/Amiga style two-button pads):
-   -- pressed = POTX below 128.
-   -- An empty port also reads POTX below 128 (nothing pulls the line up), which held button 2
-   -- down for good, so the X key could not press it again. So a port's button 2 only counts
-   -- once its POTX has been seen at 128 or above (a pad is plugged in), and stops counting
-   -- after POTX has stayed low for about 0.3 s (pad unplugged, or button held that long)
-   -- until the line goes high again.
+   -- paddle lines can act as button 2 (two-button pads). Pads differ in which line they use,
+   -- so both POTX (pin 9) and POTY (pin 5) are accepted: pressed = the line reads below 128.
+   -- An empty port also reads below 128 (nothing pulls the line up), which held button 2 down
+   -- for good, so the X key could not press it again. So each line only counts once it has
+   -- been seen at 128 or above (a pad drives it), and stops counting after it has stayed low
+   -- for about 0.3 s (pad unplugged, or button held that long) until it goes high again.
    p_pot_buttons : process (clk_main_i)
       variable v : std_logic;
    begin
       if rising_edge(clk_main_i) then
-         for i in 1 to 2 loop
-            if i = 1 then v := pot1_x_i(7); else v := pot2_x_i(7); end if;
+         for i in 1 to 4 loop
+            case i is
+               when 1      => v := pot1_x_i(7);
+               when 2      => v := pot2_x_i(7);
+               when 3      => v := pot1_y_i(7);
+               when others => v := pot2_y_i(7);
+            end case;
             if v = '1' then
                pot_armed(i)   <= '1';
                pot_low_cnt(i) <= (others => '0');
@@ -222,8 +227,10 @@ begin
       end if;
    end process p_pot_buttons;
 
-   fire2_1_n <= '0' when pot1_x_i(7) = '0' and pot_armed(1) = '1' else '1';
-   fire2_2_n <= '0' when pot2_x_i(7) = '0' and pot_armed(2) = '1' else '1';
+   fire2_1_n <= '0' when (pot1_x_i(7) = '0' and pot_armed(1) = '1') or
+                         (pot1_y_i(7) = '0' and pot_armed(3) = '1') else '1';
+   fire2_2_n <= '0' when (pot2_x_i(7) = '0' and pot_armed(2) = '1') or
+                         (pot2_y_i(7) = '0' and pot_armed(4) = '1') else '1';
 
    -- {button 2, button 1, up, down, left, right}
    joystick1 <= (keyboard_n(m65_x) and fire2_1_n) &

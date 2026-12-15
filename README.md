@@ -184,7 +184,7 @@ Launch the core with the ROM files present in `/arcade/rastan/`. The ROMs (about
 |---|---|---|
 | Move | Joystick | Cursor keys |
 | Attack | Fire | `Z` |
-| Jump | Second button on pin 9 (POTX) | `X` |
+| Jump | Second button (POTX on pin 9, or POTY on pin 5) | `X` |
 | Start 1P / 2P | — | `1` / `2` |
 | Coin 1 / Coin 2 | — | `5` / `6` |
 | Service | — | `9` |
@@ -192,7 +192,7 @@ Launch the core with the ROM files present in `/arcade/rastan/`. The ROMs (about
 
 Player 1 uses joystick port 1 and player 2 port 2. **Flip joystick ports** in the on-screen menu swaps them.
 
-The second button counts only once a two-button pad drives the POTX line. That way, an empty port doesn't hold Jump down, and `X` works with no joystick plugged in.
+Two-button pads put their second button on either POTX or POTY, so both are accepted. A line counts only once a pad drives it. That way, an empty port doesn't hold Jump down, and `X` works with no joystick plugged in.
 
 ### DIP switches
 
