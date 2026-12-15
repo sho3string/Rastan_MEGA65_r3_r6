@@ -1,42 +1,49 @@
-YOUR PROJECT NAME for MEGA65 aka GITHUB REPO SHORT NAME
-=======================================================
+Rastan for MEGA65 aka Rastan_MEGA65_r3_r6
+=========================================
 
-done in YEAR by YOUR NAME
+done in 2026 by sho3string
 
-YOUR WEBSITE
-YOUR GITHUB SITE
+https://github.com/sho3string
 
-REPO SHORT NAME is licensed under the terms of GNU/GPL v3, for more information please read the file LICENSE
-Parts of REPO SHORT NAME are licensed under other Free-software licenses as described in the source code
+Rastan_MEGA65_r3_r6 is licensed under the terms of GNU/GPL v3, for more information please read the file LICENSE
+Parts of Rastan_MEGA65_r3_r6 are licensed under other Free-software licenses as described in the source code
 
-GITHUB REPO SHORT NAME:
------------------------
+Rastan_MEGA65_r3_r6:
+--------------------
 
-  GITHUB REPO SHORT NAME is a port of MISTER'S REPO SHORT NAME
-      done by the MiSTer Development Team
-      Original GitHub Repository: https://github.com/MiSTer-devel/MISTER-REPO-LINK
+  Rastan_MEGA65_r3_r6 is a port of Jotego's Rastan core (jtrastan)
+      done by Jose Tejada (Jotego)
+      Original GitHub Repository: https://github.com/jotego/jtcores (cores/rastan)
+      The jtrastan core is a native multi-platform core (MiSTer, MiST, SiDi,
+      Pocket and others) built on Jotego's JTFRAME framework; it was not ported
+      from another FPGA platform.
       Significant contributors:
-      * NAME THE MAIN
-      * CONTRIBUTORS
-      * ON MiSTer's SIDE
+      * Jose Tejada (Jotego): jtrastan, the Taito PC080SN/PC090OJ/PC060HA
+        models, JTFRAME and the download/ROM infrastructure
+      * The Jotego Patreon supporters who sponsored the core's development
 
-  MISTER'S REPO SHORT NAME is a port of MiST's MiST NAME/OTHER SOURCE IN CASE MiSTer ported it from MIST/OTHER SOURCE
-      done by the MiST Development Team
-      Original GitHub Repository: https://github.com/mist-devel/MIST-REPO-LINK OR OTHER SOURCE
-      Significant contributors:
-      * NAME THE MAIN
-      * CONTRIBUTORS
-      * ON MiST's SIDE (OR OTHER SOURCE)
+  jtrastan uses the following submodules:
 
-  LIST SOME MORE SIGNIFICANT / MAIN AUTHERS OF SUBMODULES
-  HAVE A LOOK AT THIS EXAMPLE HOW TO: https://github.com/sy2002/gbc4mega65/blob/master/AUTHORS
+  * IKAOPM: YM2151 FM sound chip, done by Raki (ika-musume)
+    https://github.com/ika-musume/IKAOPM
 
-Other than that and my own work, REPO SHORT NAME uses:
-------------------------------------------------------
+  * JT5205: OKI MSM5205 ADPCM decoder, done by Jose Tejada (Jotego)
+    https://github.com/jotego/jt5205
 
-DO NOT FORGET TO CREDIT EVERYTHING YOU USE FROM OTHER PEOPLE HERE
-THE FOLLOWING LIST NEEDS ALWAYS TO BE PART OF YOUR LIST:
-  
+  * FX68K: cycle-exact MC68000 CPU (main CPU), done by Jorge Cwik
+    https://github.com/ijor/fx68k
+
+  * T80: Z80 CPU (sound CPU), done by Daniel Wallner,
+    with fixes by MikeJ, Wolfgang Scherr, Sorgelig and others
+    (used through JTFRAME's jtframe_z80 wrapper)
+
+  * Hardware documentation and reference behaviour from MAME's Taito
+    Rastan driver (rastan.cpp) and the MAME team
+    https://github.com/mamedev/mame
+
+Other than that and my own work, Rastan_MEGA65_r3_r6 uses:
+----------------------------------------------------------
+
   * MiSTer2MEGA65 by The MiSTer2MEGA65 Development Team
     https://github.com/sy2002/MiSTer2MEGA65
 
